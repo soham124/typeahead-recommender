@@ -1,0 +1,16 @@
+target/
+*.class
+*.log
+
+*.txt
+user-ct-*.txt
+*.zip
+*.gz
+
+.env
+.env.*
+
+.idea/
+.vscode/
+*.iml
+.DS_Store

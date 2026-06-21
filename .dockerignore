@@ -1,0 +1,16 @@
+target
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+.DS_Store
+.env
+.env.*
+*.txt
+*.zip
+*.gz
+README.md
+DESIGN.md
+PERFORMANCE.md
+scripts

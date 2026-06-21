@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Search Typeahead</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --panel: #ffffff;
+      --line: #ddd6c8;
+      --ink: #2b2a26;
+      --soft: #7c776b;
+      --brand: #b5482e;
+      --brand-soft: #f6e3dc;
+      --good: #2f6b3d;
+      --good-soft: #e0efe2;
+      --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+      --sans: "Inter", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+      padding: 7vh 6vw;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .kicker {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--brand);
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; }
+    .lede { color: var(--soft); font-size: 15px; margin: 6px 0 34px; max-width: 60ch; }
+
+    .field { position: relative; }
+    .field-row { display: flex; gap: 10px; }
+    #box {
+      flex: 1; font-size: 19px; padding: 15px 18px;
+      border: 2px solid var(--ink); border-radius: 12px;
+      background: var(--panel); color: var(--ink); outline: none;
+    }
+    #box:focus { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+    #send {
+      padding: 0 26px; font-size: 15px; font-weight: 700;
+      border: 2px solid var(--ink); border-radius: 12px;
+      background: var(--ink); color: var(--bg); cursor: pointer;
+    }
+    #send:hover { background: var(--brand); border-color: var(--brand); }
+
+    .switch { display: flex; gap: 8px; margin-top: 12px; font-family: var(--mono); font-size: 12px; }
+    .switch span {
+      padding: 5px 13px; border: 1px solid var(--line); border-radius: 999px;
+      cursor: pointer; color: var(--soft); background: var(--panel);
+    }
+    .switch span.live { color: var(--ink); border-color: var(--brand); background: var(--brand-soft); }
+
+    .menu {
+      position: absolute; inset: 62px 0 auto 0; background: var(--panel);
+      border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+      box-shadow: 0 18px 36px rgba(43, 42, 38, 0.14); display: none; z-index: 9;
+    }
+    .menu.shown { display: block; }
+    .opt {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 18px; cursor: pointer; border-bottom: 1px solid var(--line);
+    }
+    .opt:last-child { border-bottom: none; }
+    .opt.cursor, .opt:hover { background: var(--brand-soft); }
+    .opt .word { font-size: 15px; }
+    .opt .num { font-family: var(--mono); font-size: 12px; color: var(--soft); }
+    .blank { padding: 14px 18px; color: var(--soft); font-size: 14px; }
+
+    #echo { margin-top: 16px; font-family: var(--mono); font-size: 13px; color: var(--soft); min-height: 18px; }
+    #echo b { color: var(--good); }
+
+    .strip {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 34px;
+    }
+    .chip {
+      flex: 1 1 150px; background: var(--panel); border: 1px solid var(--line);
+      border-radius: 12px; padding: 12px 14px;
+    }
+    .chip .cap {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--soft); display: block; margin-bottom: 5px;
+    }
+    .chip .big { font-family: var(--mono); font-size: 16px; font-weight: 600; }
+    .tag { padding: 1px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+    .tag.from-cache { background: var(--good-soft); color: var(--good); }
+    .tag.from-index { background: var(--brand-soft); color: var(--brand); }
+
+    .duo { display: grid; grid-template-columns: 1.1fr 1fr; gap: 18px; margin-top: 18px; }
+    @media (max-width: 700px) { .duo { grid-template-columns: 1fr; } }
+    .slab { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+    .slab h2 {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--soft);
+      padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--line);
+    }
+    .meter { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; font-size: 14px; }
+    .meter .label { color: var(--soft); }
+    .meter .val { font-family: var(--mono); }
+    .surge { display: flex; gap: 12px; align-items: baseline; padding: 7px 0; font-size: 14px; }
+    .surge .pos { font-family: var(--mono); color: var(--brand); width: 18px; }
+  </style>
+</head>
+
+<body>
+  <div class="kicker">prefix search · live trace</div>
+  <h1>Find it as you type.</h1>
+  <p class="lede">Matches stream from a sharded cache layered over a prefix index. The trace below records what every request actually did — which shard answered it, whether the answer was already cached, and how long the round-trip took.</p>
+
+  <div class="field">
+    <div class="field-row">
+      <input id="box" type="text" placeholder="begin typing — goog, map, ebay" autocomplete="off" autofocus />
+      <button id="send">Go</button>
+    </div>
+    <div class="switch">
+      <span data-mode="basic" class="live">all-time</span>
+      <span data-mode="trending">trending</span>
+    </div>
+    <div class="menu" id="menu"></div>
+  </div>
+
+  <div id="echo"></div>
+
+  <div class="strip">
+    <div class="chip"><span class="cap">typed</span><span class="big" id="c-typed">—</span></div>
+    <div class="chip"><span class="cap">round-trip</span><span class="big" id="c-rtt">—</span></div>
+    <div class="chip"><span class="cap">served from</span><span class="big" id="c-src">—</span></div>
+    <div class="chip"><span class="cap">shard</span><span class="big" id="c-shard">—</span></div>
+    <div class="chip"><span class="cap">ranking</span><span class="big" id="c-rank">all-time</span></div>
+  </div>
+
+  <div class="duo">
+    <div class="slab">
+      <h2>batch writer</h2>
+      <div class="meter"><span class="label">submissions seen</span><span class="val" id="w-sub">0</span></div>
+      <div class="meter"><span class="label">flush cycles</span><span class="val" id="w-flush">0</span></div>
+      <div class="meter"><span class="label">rows persisted</span><span class="val" id="w-rows">0</span></div>
+      <div class="meter"><span class="label">writes amortized</span><span class="val" id="w-save">—</span></div>
+    </div>
+    <div class="slab">
+      <h2>surging queries</h2>
+      <div id="surge"><div class="blank">Submit a few searches to see queries surge.</div></div>
+    </div>
+  </div>
+
+  <script>
+    const pick = (id) => document.getElementById(id);
+    let activeMode = "basic";
+    let options = [];
+    let cursor = -1;
+
+    function throttle(fn, wait) {
+      let handle;
+      return (...rest) => { clearTimeout(handle); handle = setTimeout(() => fn(...rest), wait); };
+    }
+
+    async function pullOptions(prefix) {
+      if (!prefix) { hideMenu(); pick("c-typed").textContent = "—"; return; }
+      const path = `/suggest?q=${encodeURIComponent(prefix)}` + (activeMode === "trending" ? "&mode=trending" : "");
+      const began = performance.now();
+      let payload;
+      try {
+        const reply = await fetch(path);
+        if (!reply.ok) throw new Error(reply.status);
+        payload = await reply.json();
+      } catch (err) {
+        pick("menu").innerHTML = '<div class="blank">Backend unreachable — check that it is up on :8080.</div>';
+        pick("menu").classList.add("shown");
+        return;
+      }
+      options = payload;
+      paintMenu(payload);
+      pick("c-typed").textContent = prefix;
+      pick("c-rtt").textContent = (performance.now() - began).toFixed(1) + " ms";
+      pullCacheDebug(prefix);
+    }
+
+    async function pullCacheDebug(prefix) {
+      try {
+        const info = await (await fetch(`/cache/debug?prefix=${encodeURIComponent(prefix)}`)).json();
+        pick("c-shard").textContent = info.node || "—";
+        pick("c-src").innerHTML = info.hit
+          ? '<span class="tag from-cache">cache</span>'
+          : '<span class="tag from-index">index</span>';
+      } catch (err) {}
+    }
+
+    function paintMenu(rows) {
+      const menu = pick("menu");
+      cursor = -1;
+      if (!rows || rows.length === 0) {
+        menu.innerHTML = '<div class="blank">Nothing starts with that prefix.</div>';
+        menu.classList.add("shown");
+        return;
+      }
+      menu.innerHTML = rows.map((s, i) =>
+        `<div class="opt" data-i="${i}"><span class="word">${clean(s.query)}</span><span class="num">${s.count.toLocaleString()}</span></div>`
+      ).join("");
+      menu.classList.add("shown");
+      menu.querySelectorAll(".opt").forEach((node) =>
+        node.addEventListener("click", () => fire(rows[node.dataset.i].query)));
+    }
+
+    function hideMenu() { pick("menu").classList.remove("shown"); }
+
+    async function fire(term) {
+      const value = term ?? pick("box").value;
+      if (!value.trim()) return;
+      pick("box").value = value;
+      hideMenu();
+      try {
+        const reply = await fetch("/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: value })
+        });
+        const info = await reply.json();
+        pick("echo").innerHTML = `recorded "${clean(value)}" — backend replied <b>${clean(info.message)}</b>`;
+      } catch (err) {
+        pick("echo").textContent = "submission failed — backend unreachable";
+      }
+      pullBuffer();
+      pullSurge();
+    }
+
+    async function pullBuffer() {
+      try {
+        const info = await (await fetch("/stats")).json();
+        pick("w-sub").textContent = info.searches_received;
+        pick("w-flush").textContent = info.db_flushes;
+        pick("w-rows").textContent = info.rows_written;
+        if (info.searches_received > 0 && info.rows_written > 0) {
+          pick("w-save").textContent = (info.searches_received / info.rows_written).toFixed(1) + "× saved";
+        }
+      } catch (err) {}
+    }
+
+    async function pullSurge() {
+      const seed = pick("box").value.trim() || "a";
+      try {
+        const rows = await (await fetch(`/suggest?q=${encodeURIComponent(seed)}&mode=trending`)).json();
+        const panel = pick("surge");
+        if (!rows || rows.length === 0) { panel.innerHTML = '<div class="blank">No surge data yet.</div>'; return; }
+        panel.innerHTML = rows.slice(0, 8).map((s, i) =>
+          `<div class="surge"><span class="pos">${i + 1}</span><span>${clean(s.query)}</span></div>`).join("");
+      } catch (err) {}
+    }
+
+    function clean(value) {
+      return String(value).replace(/[&<>"']/g, (ch) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    pick("box").addEventListener("keydown", (e) => {
+      const nodes = pick("menu").querySelectorAll(".opt");
+      if (e.key === "ArrowDown") { e.preventDefault(); cursor = Math.min(cursor + 1, nodes.length - 1); markCursor(nodes); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); cursor = Math.max(cursor - 1, 0); markCursor(nodes); }
+      else if (e.key === "Enter") {
+        if (cursor >= 0 && options[cursor]) fire(options[cursor].query);
+        else fire();
+      } else if (e.key === "Escape") hideMenu();
+    });
+    function markCursor(nodes) { nodes.forEach((node, i) => node.classList.toggle("cursor", i === cursor)); }
+
+    const throttled = throttle((v) => pullOptions(v), 150);
+    pick("box").addEventListener("input", (e) => throttled(e.target.value.trim()));
+    pick("send").addEventListener("click", () => fire());
+    document.querySelectorAll(".switch span").forEach((node) =>
+      node.addEventListener("click", () => {
+        document.querySelectorAll(".switch span").forEach((s) => s.classList.remove("live"));
+        node.classList.add("live");
+        activeMode = node.dataset.mode;
+        pick("c-rank").textContent = activeMode === "trending" ? "trending" : "all-time";
+        const v = pick("box").value.trim();
+        if (v) pullOptions(v);
+      }));
+
+    pullBuffer();
+    pullSurge();
+  </script>
+</body>
+
+</html>
